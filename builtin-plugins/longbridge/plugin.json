@@ -1,0 +1,10 @@
+{
+  "id": "longbridge",
+  "name": "长桥",
+  "version": "1.0.0",
+  "description": "长桥官方 Longport SDK（App Key / Secret / Access Token），或官方 MCP 单账户通道。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

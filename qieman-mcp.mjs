@@ -412,7 +412,7 @@ export function createQiemanPkce() {
   return { verifier, challenge, method: 'S256' }
 }
 
-export async function registerQiemanClient({ redirectUri, clientName = 'dsh-wealth', signal, deps = {} } = {}) {
+export async function registerQiemanClient({ redirectUri, clientName = 'open-broker', signal, deps = {} } = {}) {
   const fetchImpl = deps.fetch || globalThis.fetch
   const response = await fetchImpl(OAUTH_REGISTER_URL, {
     method: 'POST',

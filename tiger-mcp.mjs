@@ -145,7 +145,7 @@ let cachedClientId = null
 async function registerClient(options) {
   if (cachedClientId) return cachedClientId
   const payload = await oauthPost('/oauth2/register', JSON.stringify({
-    client_name: 'dsh-wealth',
+    client_name: 'open-broker',
     redirect_uris: [],
     grant_types: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'],
     response_types: [],
@@ -238,7 +238,7 @@ export async function refreshTigerToken({ refreshToken, clientId, signal, deps =
 export async function registerTigerAuthCodeClient({ redirectUri, signal, deps = {} } = {}) {
   if (!redirectUri) fail('老虎授权缺少回调地址')
   const payload = await oauthPost('/oauth2/register', JSON.stringify({
-    client_name: 'dsh-wealth',
+    client_name: 'open-broker',
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],

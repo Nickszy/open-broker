@@ -11,7 +11,7 @@ import { infoWarning, marginTotals, marginCashWarning } from './snapshot-schema.
 
 const DEFAULT_ENDPOINT = 'https://mcp.futunn.com'
 const PROTOCOL_VERSION = '2025-11-25'
-const CLIENT_NAME = 'dsh-wealth'
+const CLIENT_NAME = 'open-broker'
 const CLIENT_VERSION = '0.8.0'
 const SCOPES = 'quote:read trade:read'
 const AUTHORIZE_URL = 'https://webapi.futunn.com/oauth2/authorize/confirm'
@@ -228,7 +228,7 @@ export function createFutuPkce() {
   return { verifier, challenge, method: 'S256' }
 }
 
-export async function registerFutuClient({ redirectUri, clientName = 'dsh-wealth', signal, deps = {} } = {}) {
+export async function registerFutuClient({ redirectUri, clientName = 'open-broker', signal, deps = {} } = {}) {
   const fetchImpl = deps.fetch || globalThis.fetch
   const body = {
     client_name: clientName,

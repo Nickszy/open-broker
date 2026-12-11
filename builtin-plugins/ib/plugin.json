@@ -1,0 +1,10 @@
+{
+  "id": "ib",
+  "name": "Interactive Brokers",
+  "version": "1.0.0",
+  "description": "IB 官方 Client Portal Gateway 会话，或 Flex Web Service 报表通道。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

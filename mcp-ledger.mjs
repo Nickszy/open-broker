@@ -1,6 +1,5 @@
-// Read-only MCP entry for agents, mounted by the standalone service at /mcp.
-// [open-broker standalone] Copied from dsh-wealth; only adaptation: runTool is exported
-// so mcp-server.mjs (stdio) can dispatch the same ledger tools without an HTTP round-trip.
+// Read-only MCP entry for agents. The ledger tools live here so both the stdio
+// server (mcp-server.mjs) and any HTTP mount dispatch the exact same implementation.
 //
 // Transport: Streamable HTTP on the same loopback port and the same bearer token as
 // the rest of the service. Chosen over stdio because the MCP then has no second
@@ -324,7 +323,7 @@ export function createLedgerMcpHandler({ router, version = VERSION, dataDir } = 
         result: {
           protocolVersion: (params && params.protocolVersion) || DEFAULT_PROTOCOL,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'dsh-wealth', version },
+          serverInfo: { name: 'open-broker', version },
         },
       }, { 'mcp-session-id': sid })
     }

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }} / ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail on committed credentials or data files
+        run: |
+          set -eu
+          bad=0
+          # Data and credential files never belong in the tree.
+          if git ls-files | grep -Eq '(^|/)(\.env$|\.env\.|credentials[^/]*$|mcp-requests\.jsonl$|ledger\.json$|openbroker\.config\.json$)'; then
+            echo "::error::A credential or data file is tracked in git"
+            git ls-files | grep -E '(^|/)(\.env$|\.env\.|credentials[^/]*$|mcp-requests\.jsonl$|ledger\.json$|openbroker\.config\.json$)' || true
+            bad=1
+          fi
+          # Obvious token shapes in tracked source.
+          if git grep -nIE '(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' -- . ':!package-lock.json' ':!vendor'; then
+            echo "::error::A token-shaped string was found in tracked files"
+            bad=1
+          fi
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          echo "clean"

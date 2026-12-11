@@ -1,0 +1,10 @@
+{
+  "id": "futu",
+  "name": "富途",
+  "version": "1.0.0",
+  "description": "富途官方 OpenD 只读连接（本机运行并登录 OpenD），或富途官方 MCP 令牌通道。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

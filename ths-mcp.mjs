@@ -68,7 +68,7 @@ export async function registerTzzbClient({ redirectUri, signal, deps = {} } = {}
   const data = await oauthJson(TZZB_OAUTH_ORIGIN + '/oauth2/register', {
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
-      client_name: 'dsh-wealth',
+      client_name: 'open-broker',
       redirect_uris: [redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],

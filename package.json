@@ -1,7 +1,7 @@
 {
   "name": "open-broker",
   "version": "0.1.0",
-  "description": "券商连接器 + 只读 MCP stdio server：直连同花顺/富途/长桥/且慢/老虎/复星/IBKR/嘉信官方通道读账户与持仓，并可读本地账本摘要 | Broker connectors with a read-only MCP stdio server. No trading, no orders.",
+  "description": "All your brokers. One ledger. One MCP for agents. Plugin-based aggregation for broker connectors with a read-only MCP server and a local console.",
   "type": "module",
   "main": "./mcp-server.mjs",
   "bin": {
@@ -9,7 +9,10 @@
   },
   "scripts": {
     "mcp": "node mcp-server.mjs",
-    "test": "node --test auth-errors.test.mjs brokers-sdk.test.mjs ib-client.test.mjs ib-flex.test.mjs connectors.test.mjs credentials.test.mjs fosun-client.test.mjs futu-mcp.test.mjs futu-transport.test.mjs lb-mcp.test.mjs mcp-http.test.mjs mcp-server.test.mjs model.test.mjs qieman-mcp.test.mjs quotes.test.mjs schwab-client.test.mjs symbols.test.mjs ths-client.test.mjs ths-data.test.mjs ths-mcp.test.mjs tiger-mcp.test.mjs"
+    "hub": "node hub.mjs",
+    "hub:demo": "node hub.mjs --demo",
+    "test": "node --test auth-errors.test.mjs brokers-sdk.test.mjs ib-client.test.mjs ib-flex.test.mjs connectors.test.mjs credentials.test.mjs fosun-client.test.mjs futu-mcp.test.mjs futu-transport.test.mjs lb-mcp.test.mjs mcp-http.test.mjs mcp-server.test.mjs model.test.mjs qieman-mcp.test.mjs quotes.test.mjs schwab-client.test.mjs symbols.test.mjs ths-client.test.mjs ths-data.test.mjs ths-mcp.test.mjs tiger-mcp.test.mjs plugin-registry.test.mjs portfolio.test.mjs gateway-tools.test.mjs hub.test.mjs",
+    "scan:secrets": "node scripts/scan-secrets.mjs"
   },
   "license": "MIT",
   "engines": {
@@ -21,5 +24,27 @@
     "longport": "4.3.7",
     "protobufjs": "7.6.6",
     "ws": "8.22.1"
+  },
+  "keywords": [
+    "broker",
+    "portfolio",
+    "mcp",
+    "model-context-protocol",
+    "plugins",
+    "ibkr",
+    "futu",
+    "schwab",
+    "longbridge",
+    "futu-opend",
+    "personal-finance",
+    "ledger"
+  ],
+  "homepage": "https://github.com/Nickszy/open-broker#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nickszy/open-broker.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Nickszy/open-broker/issues"
   }
 }

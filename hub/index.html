@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ledger">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Open Broker — 账本台</title>
+<meta name="description" content="All your brokers. One ledger. One MCP for agents." />
+<meta name="color-scheme" content="dark" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+<link rel="stylesheet" href="./styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230E1512'/%3E%3Cpath d='M18 44V20h11a8 8 0 0 1 0 16H23' stroke='%23C9A227' stroke-width='4' fill='none' stroke-linecap='square'/%3E%3Cpath d='M36 44V22h8a7 7 0 0 1 0 22z' stroke='%23E8EDE9' stroke-width='4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+
+<div class="shell">
+  <aside class="rail" aria-label="主导航">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M7 25V9h7a4.6 4.6 0 0 1 0 9.2H9.4" stroke="var(--brass)" stroke-linecap="square"/>
+          <path d="M18 25V10.4h4.6a5.4 5.4 0 0 1 0 10.8H18" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <strong>Open Broker</strong>
+        <em>One ledger for every broker</em>
+      </span>
+    </div>
+
+    <nav class="nav" id="nav">
+      <a class="nav-item" href="#/overview" data-view="overview">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.5 10 4l7 6.5V16a1 1 0 0 1-1 1h-4v-4H8v4H4a1 1 0 0 1-1-1z"/></svg>
+        <span>总览</span>
+      </a>
+      <a class="nav-item" href="#/positions" data-view="positions">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V9M8 16V4M13 16v-5M18 16V7"/></svg>
+        <span>持仓</span>
+      </a>
+      <a class="nav-item" href="#/connectors" data-view="connectors">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3v3M13 3v3M5 6h10v4a5 5 0 0 1-10 0zM10 15v3"/></svg>
+        <span>连接器</span>
+        <span class="nav-badge" id="plugin-alert" hidden></span>
+      </a>
+      <a class="nav-item" href="#/requests" data-view="requests">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h7"/></svg>
+        <span>请求记录</span>
+      </a>
+    </nav>
+
+    <div class="rail-foot">
+      <span class="dot" id="conn-dot" aria-hidden="true"></span>
+      <span class="rail-foot-text" id="conn-text">连接中…</span>
+    </div>
+  </aside>
+
+  <main class="main" id="main" tabindex="-1">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="view-title">总览</h1>
+        <p id="view-sub">所有券商，一个账本。</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="demo-chip" id="demo-chip" hidden>Demo 数据</span>
+        <button class="btn btn-ghost" id="refresh-all" type="button">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 3v3.2h-3.2"/></svg>
+          <span>刷新</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="view-root" aria-live="polite" aria-busy="true"></div>
+
+    <footer class="foot">
+      <span>只读 · 没有下单路径</span>
+      <span class="foot-sep" aria-hidden="true">·</span>
+      <a href="https://github.com/Nickszy/open-broker" target="_blank" rel="noopener">GitHub</a>
+      <span class="foot-sep" aria-hidden="true">·</span>
+      <span id="version-text">v—</span>
+    </footer>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<template id="tpl-skeleton-overview">
+  <div class="skel-wrap" aria-hidden="true">
+    <div class="skel skel-hero"></div>
+    <div class="skel-cards">
+      <div class="skel skel-card"></div>
+      <div class="skel skel-card"></div>
+      <div class="skel skel-card"></div>
+    </div>
+    <div class="skel skel-table"></div>
+  </div>
+</template>
+
+<script type="module" src="./app.js"></script>
+<script type="module" src="./views.js"></script>
+</body>
+</html>

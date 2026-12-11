@@ -1,0 +1,10 @@
+{
+  "id": "tiger",
+  "name": "老虎证券",
+  "version": "1.0.0",
+  "description": "老虎官方远程 MCP，浏览器设备码授权后自动续期。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

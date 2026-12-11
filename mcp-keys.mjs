@@ -292,7 +292,7 @@ export function readMcpAudit(root, { keyId, limit = 50, offset = 0 } = {}) {
 // ---- 注册 JSON（一键化：stdio 桥 / Streamable HTTP） ----
 
 // cliPath：安装目录下的 cli.mjs 绝对路径（给 mcpServers 的 args 用）。
-export function buildRegistration({ key, cliPath, baseUrl, name = 'dsh-wealth' }) {
+export function buildRegistration({ key, cliPath, baseUrl, name = 'open-broker' }) {
   const stdioJson = { mcpServers: { [name]: { command: 'node', args: [cliPath, 'mcp-stdio', '--key=' + String(key)] } } }
   const httpJson = { mcpServers: { [name]: { url: baseUrl, headers: { authorization: 'Bearer ' + String(key) } } } }
   return { stdioJson: JSON.stringify(stdioJson, null, 2), httpJson: JSON.stringify(httpJson, null, 2), httpUrl: baseUrl }

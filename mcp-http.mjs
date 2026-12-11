@@ -2,7 +2,7 @@
 // Only what a read-only snapshot/history adapter needs: initialize, tools/list,
 // tools/call. No credentials, storage or scheduling live here.
 const DEFAULT_PROTOCOL = '2025-11-25'
-const CLIENT_NAME = 'dsh-wealth'
+const CLIENT_NAME = 'open-broker'
 const fail = (message) => { throw new Error(message) }
 
 function endpointUrl(raw, label) {

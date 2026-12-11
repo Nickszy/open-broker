@@ -1,4 +1,4 @@
-// Canonical data model for dsh-wealth: one vocabulary shared by every source adapter,
+// Canonical data model: one vocabulary shared by every source adapter,
 // the ledger, the history archive and the analysis layer. See DATA-MODEL.md.
 //
 // This module is intentionally dependency-free and side-effect-free: it is the single

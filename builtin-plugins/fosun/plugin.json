@@ -1,0 +1,10 @@
+{
+  "id": "fosun",
+  "name": "复星证券",
+  "version": "1.0.0",
+  "description": "复星财富 / 星财富官方 OpenAPI，API Key + 签名密钥对。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

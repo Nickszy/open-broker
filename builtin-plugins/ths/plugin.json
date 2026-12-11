@@ -1,0 +1,10 @@
+{
+  "id": "ths",
+  "name": "同花顺投资账本",
+  "version": "1.0.0",
+  "description": "同花顺官方投资账本。浏览器登录一次即可读取 A 股与基金账本；也支持官方 MCP 令牌通道。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

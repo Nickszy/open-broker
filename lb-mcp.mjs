@@ -16,7 +16,7 @@ import { ZONES, fallback, localDateTime, instrument, unsupportedFlags, canonical
 
 const DEFAULT_ENDPOINT = 'https://mcp.longbridge.com'
 const PROTOCOL_VERSION = '2025-11-25'
-const CLIENT_NAME = 'dsh-wealth'
+const CLIENT_NAME = 'open-broker'
 const fail = (message) => { throw new Error(message) }
 
 function text(value, field) {
@@ -271,7 +271,7 @@ export async function exchangeLongbridgeMcpCode(code, { endpoint, signal, deps =
 
 // ---------- snapshot ----------
 // Map MCP account_balance + stock_positions + fund_positions (+ optional quote) to
-// the canonical dsh-wealth snapshot. Prices come from quote when available; without
+// the canonical open-broker snapshot. Prices come from quote when available; without
 // them holdings keep manualPrice null and a PRICE_UNAVAILABLE warning.
 const LB_AUTH_ERROR = /\b40[13]\b|授权|未授权|失效|过期|expired|unauthori[sz]ed|invalid.token|re-?auth/i
 const MARKET_CASH_CURRENCY = { CN: 'CNY', HK: 'HKD', US: 'USD', SG: 'SGD' }

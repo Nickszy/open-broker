@@ -1,0 +1,10 @@
+{
+  "id": "qieman",
+  "name": "且慢",
+  "version": "1.0.0",
+  "description": "盈米 / 且慢官方 MCP，用长期 API Key 读取基金持仓与收益，无需浏览器授权。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

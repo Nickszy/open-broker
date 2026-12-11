@@ -1,0 +1,10 @@
+{
+  "id": "schwab",
+  "name": "嘉信理财",
+  "version": "1.0.0",
+  "description": "嘉信官方 Trader API（只读），OAuth 2.0 授权，refresh token 7 天需重新授权。",
+  "type": "native",
+  "entry": "./connector.mjs",
+  "license": "MIT",
+  "trading": false
+}

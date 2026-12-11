@@ -38,7 +38,7 @@ function runServer(messages, { env = {} } = {}) {
   })
 }
 
-test('stdio: initialize + tools/list 暴露账本四工具与连接器三工具', async () => {
+test('stdio: initialize + tools/list 暴露账本四工具、连接器三工具与聚合三工具', async () => {
   const { lines, dir } = await runServer([
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
     { jsonrpc: '2.0', id: 2, method: 'tools/list' },
@@ -49,7 +49,12 @@ test('stdio: initialize + tools/list 暴露账本四工具与连接器三工具'
     assert.equal(lines.length, 3, '通知不应有响应')
     assert.equal(lines[0].result.serverInfo.name, 'open-broker')
     const names = lines[1].result.tools.map((t) => t.name).sort()
-    assert.deepEqual(names, ['analysis', 'digest', 'fetch_snapshot', 'list_accounts', 'list_connectors', 'state', 'summary'])
+    // 既有工具名与参数保持不变；本轮新增聚合三工具（插件清单 / 账户概览 / 合并持仓）。
+    for (const required of ['analysis', 'digest', 'fetch_snapshot', 'list_accounts', 'list_connectors', 'state', 'summary']) {
+      assert.ok(names.includes(required), `缺少工具 ${required}`)
+    }
+    assert.deepEqual(names, ['analysis', 'digest', 'fetch_snapshot', 'get_accounts_overview', 'get_positions', 'list_accounts', 'list_connectors', 'list_plugins', 'state', 'summary'])
+    assert.ok(!names.some((n) => /order|trade|buy|sell|place/i.test(n)), 'tools/list 不得出现交易工具')
     const listAccounts = lines[1].result.tools.find((t) => t.name === 'list_accounts')
     assert.deepEqual(listAccounts.inputSchema.required, ['connector'])
     assert.deepEqual(lines[2].result, {})

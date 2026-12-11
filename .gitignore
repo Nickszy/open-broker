@@ -1,11 +1,31 @@
+# dependencies
 node_modules/
+
+# local data and credentials (never commit these)
 .env
-*.log
-mcp-requests.jsonl
+.env.*
+!.env.example
+*.env
+credentials*
+*.pem
+*.key
+data/
 ledger.json
 ledger.json.bak
 sources.json
-credentials.enc.json
-credentials.key
+openbroker.config.json
+mcp-requests.jsonl
+trading-audit.jsonl
 service.token
 *.corrupt-*
+
+# local plugin directories are user content, not repo content
+plugins/
+
+# logs and editor noise
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
