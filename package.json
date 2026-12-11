@@ -1,6 +1,6 @@
 {
   "name": "open-broker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "All your brokers. One ledger. One MCP for agents. Plugin-based aggregation for broker connectors with a read-only MCP server and a local console.",
   "type": "module",
   "main": "./mcp-server.mjs",
@@ -12,7 +12,8 @@
     "hub": "node hub.mjs",
     "hub:demo": "node hub.mjs --demo",
     "test": "node --test auth-errors.test.mjs brokers-sdk.test.mjs ib-client.test.mjs ib-flex.test.mjs connectors.test.mjs credentials.test.mjs fosun-client.test.mjs futu-mcp.test.mjs futu-transport.test.mjs lb-mcp.test.mjs mcp-http.test.mjs mcp-server.test.mjs model.test.mjs qieman-mcp.test.mjs quotes.test.mjs schwab-client.test.mjs symbols.test.mjs ths-client.test.mjs ths-data.test.mjs ths-mcp.test.mjs tiger-mcp.test.mjs plugin-registry.test.mjs portfolio.test.mjs gateway-tools.test.mjs hub.test.mjs",
-    "scan:secrets": "node scripts/scan-secrets.mjs"
+    "scan:secrets": "node scripts/scan-secrets.mjs",
+    "pack:release": "node scripts/pack-release.mjs"
   },
   "license": "MIT",
   "engines": {

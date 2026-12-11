@@ -29,20 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fail on committed credentials or data files
-        run: |
-          set -eu
-          bad=0
-          # Data and credential files never belong in the tree.
-          if git ls-files | grep -Eq '(^|/)(\.env$|\.env\.|credentials[^/]*$|mcp-requests\.jsonl$|ledger\.json$|openbroker\.config\.json$)'; then
-            echo "::error::A credential or data file is tracked in git"
-            git ls-files | grep -E '(^|/)(\.env$|\.env\.|credentials[^/]*$|mcp-requests\.jsonl$|ledger\.json$|openbroker\.config\.json$)' || true
-            bad=1
-          fi
-          # Obvious token shapes in tracked source.
-          if git grep -nIE '(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' -- . ':!package-lock.json' ':!vendor'; then
-            echo "::error::A token-shaped string was found in tracked files"
-            bad=1
-          fi
-          if [ "$bad" -ne 0 ]; then exit 1; fi
-          echo "clean"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # One policy, one implementation: scripts/scan-secrets.mjs is what runs
+      # locally before a release, and this job runs the exact same script.
+      # Keeping a second inline grep here is how the two rules drift apart.
+      - name: Scan for credentials, data files and machine paths
+        run: node scripts/scan-secrets.mjs

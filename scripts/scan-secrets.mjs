@@ -49,14 +49,37 @@ const FORBIDDEN_FILES = [
 // Absolute paths that leak a developer machine into the repo.
 const ABSOLUTE_PATH = /(?:[A-Za-z]:\\Users\\|\/Users\/[a-z0-9._-]+\/|\/home\/[a-z0-9._-]+\/)/i
 
-const git = (args) => execFileSync('git', args, { encoding: 'utf8' })
+const git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 
+function insideGitWorkTree() {
+  try { git(['rev-parse', '--is-inside-work-tree']); return true } catch { return false }
+}
+
+/**
+ * Files to scan. Inside a git checkout that means "what git would ship".
+ * Outside one (a release archive extracted somewhere) it walks the tree instead,
+ * skipping the same things .gitignore would.
+ */
 function listedFiles() {
-  const tracked = git(['ls-files']).split('\n').filter(Boolean)
-  const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
-  return [...new Set([...tracked, ...untracked])].filter((file) => {
-    try { return statSync(file).isFile() } catch { return false }
-  })
+  if (insideGitWorkTree()) {
+    const tracked = git(['ls-files']).split('\n').filter(Boolean)
+    const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
+    return [...new Set([...tracked, ...untracked])].filter((file) => {
+      try { return statSync(file).isFile() } catch { return false }
+    })
+  }
+  const skip = /^(node_modules|\.git|vendor)(\/|$)/
+  const out = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = dir === '.' ? entry.name : `${dir}/${entry.name}`
+      if (skip.test(file)) continue
+      if (entry.isDirectory()) walk(file)
+      else if (entry.isFile()) out.push(file)
+    }
+  }
+  walk('.')
+  return out
 }
 
 const findings = []
