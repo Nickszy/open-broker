@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — 2026-02-11
+## 0.2.0 — 2026-12-11
 
 The release that turns the connector layer into a plugin host and puts a console
 on top of it. Commit `109ec7f` on `main`.
@@ -55,7 +55,7 @@ on top of it. Commit `109ec7f` on `main`.
 
 339 → 383.
 
-## 0.1.0 — 2026-02-10
+## 0.1.0 — 2026-12-10
 
 Initial extraction from `dsh-wealth` 0.9.12: eight broker connectors and a
 read-only MCP stdio server exposing the ledger tools plus
