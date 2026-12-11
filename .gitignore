@@ -1,0 +1,11 @@
+node_modules/
+.env
+*.log
+mcp-requests.jsonl
+ledger.json
+ledger.json.bak
+sources.json
+credentials.enc.json
+credentials.key
+service.token
+*.corrupt-*
