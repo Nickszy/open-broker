@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 // Build the release archive from the git tree, so the zip and the pushed commit
-// are the same content by construction.
+// are byte-identical by construction.
 //
-// Included: exactly the files `git ls-files` reports at HEAD.
+// Included: exactly the blobs `git ls-tree -r` reports for the commit being
+// packed. Blobs are read with `git cat-file`, NOT from the working tree: this
+// checkout has core.autocrlf=true, so reading files off disk would ship CRLF
+// while the pushed repo stores LF. Same names, same bytes — or the archive is
+// not the release.
+//
 // Excluded: anything git does not track (node_modules, data dirs, .env, plugin
-// directories, request logs) — those never appear in ls-files in the first place.
+// directories, request logs) — none of those appear in git ls-tree.
 // The archive is laid out flat at the root, matching the published repo layout.
 //
-// Usage: node scripts/pack-release.mjs [output.zip]
+// Usage: node scripts/pack-release.mjs [output.zip] [commit]
 import { execFileSync } from 'node:child_process'
 import { createWriteStream, existsSync, statSync, unlinkSync } from 'node:fs'
-import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { deflateRawSync } from 'node:zlib'
 
 const output = process.argv[2] || 'open-broker.zip'
+const commit = process.argv[3] || 'HEAD'
+
+const git = (args, options = {}) => execFileSync('git', args, { encoding: 'buffer', ...options })
+const gitText = (args) => git(args).toString('utf8')
 
 // Anything matching these must never be inside the archive.
 // `.env.example` is exempt on purpose: it ships blank variable names only.
@@ -34,13 +42,21 @@ const FORBIDDEN = [
   /(^|\/)plugins\//,
 ]
 
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'buffer' })
+// -z keeps names verbatim (no quoting of non-ASCII paths).
+// --full-tree so the listing does not depend on the current directory.
+const entries = git(['ls-tree', '-r', '-z', '--full-tree', commit])
   .toString('utf8')
   .split('\0')
   .filter(Boolean)
-  .filter((file) => {
-    try { return statSync(file).isFile() } catch { return false }
+  .map((record) => {
+    // "<mode> SP <type> SP <object> TAB <path>"
+    const tab = record.indexOf('\t')
+    const [mode, type, object] = record.slice(0, tab).split(' ')
+    return { mode, type, object, path: record.slice(tab + 1) }
   })
+  .filter((entry) => entry.type === 'blob') // submodules (commit) have no content to pack
+
+const files = entries.map((entry) => entry.path)
 
 const forbidden = files.filter((file) => FORBIDDEN.some((re) => re.test(file)))
 if (forbidden.length) {
@@ -77,8 +93,10 @@ let offset = 0
 let compressedTotal = 0
 let rawTotal = 0
 
-for (const file of files) {
-  const raw = readFileSync(file)
+for (const entry of entries) {
+  const file = entry.path
+  // Blob bytes exactly as stored in the commit. Never the working-tree copy.
+  const raw = git(['cat-file', 'blob', entry.object])
   const deflated = deflateRawSync(raw, { level: 9 })
   // Store when compression does not help (already-compressed content).
   const useDeflate = deflated.length < raw.length
@@ -116,9 +134,10 @@ for (const file of files) {
   central.writeUInt16LE(0, 32) // comment
   central.writeUInt16LE(0, 34) // disk
   central.writeUInt16LE(0, 36) // internal attrs
-  // External attrs: unix mode in the high 16 bits. `<<` overflows to a signed
-  // value here, so coerce back to unsigned before writing.
-  central.writeUInt32LE(((0o100644 << 16) >>> 0), 38)
+  // External attrs: unix mode in the high 16 bits, taken from git so the
+  // executable bit survives. `<<` overflows to signed here; coerce to unsigned.
+  const unixMode = entry.mode === '100755' ? 0o100755 : 0o100644
+  central.writeUInt32LE(((unixMode << 16) >>> 0), 38)
   central.writeUInt32LE(offset, 42)
 
   localParts.push(local, nameBuffer, body)
@@ -151,10 +170,11 @@ stream.end(end)
 await done
 
 const digest = createHash('sha256')
-for (const file of files) digest.update(readFileSync(file))
+for (const entry of entries) digest.update(git(['cat-file', 'blob', entry.object]))
 const size = statSync(output).size
 
-process.stdout.write(`pack-release: ${output}\n`)
+const packedCommit = gitText(['rev-parse', '--short', commit]).trim()
+process.stdout.write(`pack-release: ${output}  (from ${packedCommit}, blobs not working tree)\n`)
 process.stdout.write(`  files:      ${files.length}\n`)
 process.stdout.write(`  raw:        ${(rawTotal / 1024).toFixed(1)} KiB\n`)
 process.stdout.write(`  archive:    ${(compressedTotal / 1024).toFixed(1)} KiB payload, ${(size / 1024).toFixed(1)} KiB on disk\n`)
