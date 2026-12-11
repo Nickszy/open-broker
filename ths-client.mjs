@@ -435,7 +435,9 @@ const FUND_KIND_BY_OP = new Map([
   ['100', { kind: 'other', sign: null }],
 ])
 // Assert at module load that every mapped kind exists in the canonical registry.
-for (const kind of [...KIND_BY_OP.values(), ...FUND_KIND_BY_OP.values().map(v => v.kind)]) {
+// Plain spread before .map: Iterator.prototype.map is a Node 22+ iterator helper,
+// and this file has to import on Node 20 too (see engines in package.json).
+for (const kind of [...KIND_BY_OP.values(), ...[...FUND_KIND_BY_OP.values()].map(v => v.kind)]) {
   if (!isFlowKind(kind)) fail('INVALID_RESPONSE', '流水类型 ' + kind + ' 不在标准模型枚举中')
 }
 const thsDay = (value, label = '流水日期') => {

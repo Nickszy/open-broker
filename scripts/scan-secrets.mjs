@@ -9,7 +9,7 @@
 //
 // Exits 1 and prints findings when something looks wrong; exits 0 when clean.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 
 const ALLOWLIST_FILES = new Set([
   '.env.example', // names only, every value blank
@@ -68,7 +68,7 @@ function listedFiles() {
       try { return statSync(file).isFile() } catch { return false }
     })
   }
-  const skip = /^(node_modules|\.git|vendor)(\/|$)/
+  const skip = /^(node_modules|\.git)(\/|$)/
   const out = []
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -41,6 +41,10 @@ on top of it. Commit `109ec7f` on `main`.
 
 ### Fixed
 
+- Node 20 could not import `ths-client.mjs`: it used `Map.values().map(...)`, an
+  iterator helper that only exists from Node 22 onward. Replaced with a plain
+  spread, so the Node 20 floor declared in `engines` is real again. The rest of
+  the tree was checked for the same pattern and had none.
 - A holding with a missing price was valued at 0 (`Number(null)` is `0`); it now
   falls back to cost and is flagged as an estimate.
 - Concurrent first calls to the same MCP plugin could orphan a spawned child
