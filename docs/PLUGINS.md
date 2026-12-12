@@ -25,8 +25,106 @@ Three sources, checked in this order:
 | Source | Location | Notes |
 |---|---|---|
 | built-in | `builtin-plugins/<id>/` in this repo | The eight bundled connectors. Loaded through this same contract. Can be disabled, not removed. |
-| local directory | `$OPENBROKER_PLUGINS_DIR` (default `./plugins`) | One subdirectory per plugin. Drop a folder in, restart, done. |
-| configured | `openbroker.config.json` → `plugins: [{ source, enabled }]` | `source` is an npm package name, a relative path, or an absolute path. |
+| local directory | `$OPENBROKER_PLUGINS_DIR` (default `./plugins`) | One subdirectory per plugin. Drop a folder in; it is picked up by hot reload. |
+| installed | `openbroker.config.json` → `plugins: [{ source, resolved, enabled }]` | `source` is exactly what the user typed; `resolved` records the installed version or commit. Packages and repos are installed under `<dataDir>/plugins/…`. |
+
+## Install specs
+
+The console, the API and the index all accept the same grammar
+(`plugin-spec.mjs`). The pinned/tracking split is the point:
+
+| Spec | Meaning | Moves on its own? |
+|---|---|---|
+| `name` / `@scope/name` | npm package | Pinned to the version resolved at install time |
+| `name@1.2.3` | exact npm version | Pinned |
+| `name@latest` / `name@next` | npm dist-tag | Follows the tag, re-resolved only on an explicit Update |
+| `github:owner/repo` | GitHub repo | Pinned to the resolved commit |
+| `github:owner/repo#ref` | GitHub branch or tag | Follows the ref, re-resolved only on an explicit Update |
+| `https://…/repo.git`, `git+https://…` | any git URL; `#ref` as above | Same as the GitHub rows |
+| `./dir`, `../dir`, `/dir`, `C:\dir` | local folder or one `.mjs` | Loaded in place. Never copied. |
+
+Behaviour that follows from this:
+
+- **Nothing is written into the repo.** npm and git installs land in
+  `<dataDir>/plugins/npm/<package>/<version>/` and
+  `<dataDir>/plugins/git/<owner-repo>/<commit7>/`. The config holds `source`
+  (what you typed) and `resolved` (what it points at: `{ type, version | commit,
+  ref | tag, pinned, dir }`), and the console card prints it as
+  `钉在 1.2.3` or `钉在 commit 6f2c1ab`.
+- **npm runs without scripts.** `npm install --ignore-scripts --omit=dev` into a
+  throwaway package root, so a plugin's own dependencies are installed inside its
+  directory and no install script ever runs. Your configured registry is used
+  as-is; nothing here sets `--registry`.
+- **`github:` is sugar.** `github:owner/repo` is parsed into
+  `https://github.com/owner/repo` and goes through the same git code path as any
+  other URL — which is why the tests can point it at a local `file://` repo.
+- **Atomic.** Every install happens in a temp directory next to the destination
+  and is renamed into place only after its manifest validates. A failure leaves
+  no half-installed plugin and never disturbs one that already works.
+- **Update is explicit.** Only entries with a tag or a ref have an Update button;
+  a pinned entry says why it cannot move. A failed update keeps the working copy
+  and puts the reason on the card and in `list_plugins`.
+- **Removal** deletes the copy under `<dataDir>/plugins` (it is ours) and only
+  unregisters a path the user pointed at (that directory is theirs).
+
+## Hot reload
+
+Changing a file inside a plugin directory takes effect in about a second, with
+no restart:
+
+- The plugins root and every loaded plugin directory are watched recursively
+  (`fs.watch`), with a ~400 ms debounce so one editor save is one reload.
+- Only the plugin that owns the changed path is reloaded: manifest re-validated,
+  module re-imported with a cache-busting URL. A plugin that fails validation or
+  throws is marked `error` with the reason; every other plugin is untouched.
+- A new directory that appears under the plugins root with a valid manifest is
+  discovered and enabled, same as at boot.
+- If `fs.watch` cannot be used (network volumes raise `EPERM`/`EBUSY`), the
+  watcher falls back to a 5-second `stat` poll. Watcher errors are collected and
+  shown; they never bring the process down.
+- The connectors page polls `/api/plugins` every 3 s while it is open and
+  repaints only when the registry revision changed, so an edit is visible without
+  touching the browser.
+- **Known limit:** `tools/list` is generated from the current registry on every
+  call, so a new plugin's tools appear the *next* time a client asks. Most agent
+  clients cache the tool list after `initialize`; reconnect the client to see new
+  tools. The server advertises `listChanged: false` for exactly this reason.
+
+## The plugin index (发现 page)
+
+`plugins/index.json` in this repo is the index behind **Plugins › 发现**. It is
+data, not code:
+
+- `schemaVersion` is `1`. Each entry has `id / name / kind (native|mcp) / spec /
+  description / author / homepage / brokers / builtin`.
+- Built-in connectors appear with `"builtin": true` and a `builtin:<id>` spec.
+  They are shown as 内置 and have no Install button.
+- Anything else must have a `spec` that parses with the grammar above; if it does
+  not, the card is still shown but has no Install button and the reason lands in
+  the page's warning line.
+- Reading the index installs nothing. Pressing Install calls the same
+  `POST /api/plugins { action: 'install', source }` path as typing the spec.
+- Source precedence: `OPENBROKER_PLUGIN_INDEX` (a file path or URL; when set it
+  is the only source) → the bundled `plugins/index.json`. No environment variable
+  means no network access at all. A URL is fetched with a 3 s timeout, cached for
+  an hour, and any failure falls back to the bundled copy. Demo mode always uses
+  the bundled copy.
+- Untrusted by construction: strings are length-capped, `homepage` must be
+  `http(s)`, and the UI renders every value as text, never as markup.
+
+### Add your plugin to the index
+
+One pull request, one entry:
+
+1. Fork the repo and add an object to `entries` in `plugins/index.json`.
+2. Fill `id` (lowercase, `a-z0-9-`), `name`, `kind` (`native` or `mcp`), `spec`,
+   `description`, `author`, `homepage`, `brokers` (the broker names it reads).
+3. `spec` must be installable by someone else: a published npm package
+   (`name` or `name@1.2.3`), a public repo (`github:owner/repo#v1.0.0`), or a git
+   URL. A relative path only makes sense for the examples in this repo.
+4. `npm test` runs the index validator; a bad entry fails CI with the reason.
+5. In the PR, say what the plugin reads, which broker it talks to, and that it
+   has no write path. Index entries are reviewed like code.
 
 `openbroker.config.json` lives in the data directory (`$DSH_PORTFOLIO_DIR`, or
 `~/.dsh/data/dsh-portfolio` by default). It holds **no credentials**:

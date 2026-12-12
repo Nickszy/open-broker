@@ -1,0 +1,11 @@
+{
+  "id": "example-native",
+  "name": "示例原生插件",
+  "version": "0.1.0",
+  "description": "样板：一个导出连接器定义的原生插件，返回固定的假持仓，不发任何网络请求。",
+  "type": "native",
+  "entry": "./index.mjs",
+  "license": "MIT",
+  "homepage": "https://github.com/Nickszy/open-broker/tree/main/examples/plugins/example-native",
+  "trading": false
+}

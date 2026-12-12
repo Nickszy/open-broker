@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BrokerGateway } from './gateway-tools.mjs'
 import { loadPlugins } from './plugin-registry.mjs'
 import { loadConfig } from './plugin-config.mjs'
+import { loadPluginIndex } from './plugin-index.mjs'
 import { readMcpRequests } from './mcp-request-log.mjs'
 import { DATA_DIR } from './store.mjs'
 
@@ -118,7 +119,10 @@ export function toolLabel(name) {
 export async function createHubData({ dataDir = DATA_DIR, env = process.env, demo = false } = {}) {
   if (demo) {
     const demoData = await import('./fixtures/demo-data.mjs')
-    return demoData.createDemoData()
+    const data = demoData.createDemoData()
+    // Demo mode still shows the Discover page, from the bundled index only.
+    data.indexCache = { url: null, at: 0, value: null }
+    return data
   }
   const config = loadConfig(dataDir)
   const registry = await loadPlugins({ dataDir, env, config })
@@ -127,12 +131,14 @@ export async function createHubData({ dataDir = DATA_DIR, env = process.env, dem
   await registry.waitForProbes({ timeoutMs: 5000 })
   const gateway = new BrokerGateway({ registry, config, dataDir, env })
   gateway.version = VERSION
-  return { gateway, registry, dataDir, demo: false }
+  return { gateway, registry, dataDir, demo: false, env, indexCache: { url: null, at: 0, value: null } }
 }
 
 /** Routes. Kept tiny on purpose: the UI needs six reads and two writes. */
 export function createHubServer({ data, demo = false } = {}) {
   const { gateway, registry, dataDir } = data
+  const env = data.env || process.env
+  const indexCache = data.indexCache || (data.indexCache = { url: null, at: 0, value: null })
 
   async function overviewPayload({ refresh = false } = {}) {
     const accounts = await gateway.accounts({ refresh })
@@ -190,7 +196,12 @@ export function createHubServer({ data, demo = false } = {}) {
             plugins: registry.list(),
             warnings: registry.warnings || [],
             pluginsDir: registry.pluginsDir,
+            installDir: join(dataDir, 'plugins'),
             configPath: registry.config ? join(dataDir, 'openbroker.config.json') : null,
+            // The page polls this; the revision lets the UI skip a repaint when
+            // nothing actually changed (watcher-driven reloads bump it).
+            revision: registry.revision || 0,
+            watching: Boolean(registry.watcher?.active),
           })
         }
         if (req.method === 'POST') {
@@ -202,10 +213,18 @@ export function createHubServer({ data, demo = false } = {}) {
             await registry.waitForProbes({ timeoutMs: 5000 })
             return json(res, 200, { plugin: registry.get(plugin.id) || plugin, plugins: registry.list() })
           }
-          if (action === 'add') {
+          // 'add' keeps its original meaning (any spec, installed if needed);
+          // 'install' is the same call under the name the Discover page uses.
+          if (action === 'add' || action === 'install') {
             const plugin = await registry.addPlugin(String(body.source || ''))
             await registry.waitForProbes({ timeoutMs: 5000 })
             return json(res, 200, { plugin: registry.get(plugin.id) || plugin, plugins: registry.list() })
+          }
+          if (action === 'update') {
+            const result = await registry.updatePlugin(String(body.id || ''))
+            await registry.waitForProbes({ timeoutMs: 5000 })
+            const plugin = result.plugin ? (registry.get(result.plugin.id) || result.plugin) : null
+            return json(res, 200, { ...result, plugin, plugins: registry.list() })
           }
           if (action === 'remove') {
             const result = await registry.removePlugin(String(body.id || ''))
@@ -226,6 +245,17 @@ export function createHubServer({ data, demo = false } = {}) {
           entries: page.entries.map((row) => ({ ...row, label: toolLabel(row.tool) })),
         })
       }
+      if (path === '/api/discover') {
+        // The index is data, never an instruction: this endpoint only reads it,
+        // and installing goes through POST /api/plugins like any other add.
+        const index = await loadPluginIndex({ env, demo, cache: indexCache })
+        const installed = new Set(registry.list().map((plugin) => plugin.id))
+        return json(res, 200, {
+          ...index,
+          installed: [...installed],
+          demo,
+        })
+      }
       if (path === '/api/tools') {
         return json(res, 200, { tools: (await gateway.tools()).map((tool) => ({ name: tool.name, description: tool.description, label: toolLabel(tool.name) })) })
       }
@@ -243,13 +273,15 @@ export function createHubServer({ data, demo = false } = {}) {
       // is ours (500) and gets logged.
       const code = String(error?.code || 'internal-error')
       const status = Number(error?.status)
-        || ({ 'not-found': 404, 'unknown-plugin': 404, 'bad-request': 400, 'bad-plugin': 400, conflict: 409 })[code]
+        || ({ 'not-found': 404, 'unknown-plugin': 404, 'bad-request': 400, 'bad-plugin': 400, 'not-updateable': 400, conflict: 409 })[code]
         || 500
       if (status >= 500) process.stderr.write(`[hub] ${req.method} ${path}: ${String(error?.stack || error)}\n`)
       return json(res, status, { error: { code, message: String(error?.message || error) } })
     }
   })
-  server.on('close', () => { void registry.closeUpstreams?.() })
+  // Closing the server releases the file watcher and any upstream child
+  // process; a leftover fs.watch handle would keep the host process alive.
+  server.on('close', () => { void registry.close?.() })
   return server
 }
 

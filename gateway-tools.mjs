@@ -239,6 +239,9 @@ export class BrokerGateway {
           enabled: plugin.enabled,
           health: plugin.health,
           trading: plugin.trading,
+          // What the source is fixed to: newest installed version/commit, and
+          // whether an explicit update could move it.
+          ...(plugin.pin ? { pin: plugin.pin } : {}),
           ...(plugin.toolCount !== undefined ? { toolCount: plugin.toolCount } : {}),
           ...(plugin.loadError ? { loadError: plugin.loadError } : {}),
         })),

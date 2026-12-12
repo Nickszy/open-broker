@@ -30,7 +30,7 @@ async function withRegistry({ plugins = [], config = null, dirSetup = null }, fn
     await registry.load()
     return await fn({ registry, dataDir, pluginsDir })
   } finally {
-    await registry.closeUpstreams()
+    await registry.close()
     rmSync(dataDir, { recursive: true, force: true })
     rmSync(pluginsDir, { recursive: true, force: true })
   }
@@ -47,7 +47,7 @@ test('插件发现：内置 8 个连接器走同一个插件加载器', async ()
     assert.equal(plugin.health.status, 'ok')
   }
   assert.deepEqual(registry.connectorIds().sort(), ['fosun', 'futu', 'ib', 'longbridge', 'qieman', 'schwab', 'ths', 'tiger'])
-  await registry.closeUpstreams()
+  await registry.close()
 })
 
 test('原生插件：目录发现 + 定义校验 + 账户与快照可调用', async () => {
@@ -173,7 +173,7 @@ test('启停：持久化到 openbroker.config.json，停用后连接器不可见
     assert.equal(again.getConnector('demo-bank'), null)
     await again.setEnabled('demo-bank', true)
     assert.ok(again.getConnector('demo-bank'))
-    await again.closeUpstreams()
+    await again.close()
   })
 })
 
@@ -248,7 +248,7 @@ export default {
     assert.ok(registry.get('declared-bank'), 'openbroker 字段声明的包应被发现')
     assert.equal(registry.get('declared-bank').origin, 'config')
   } finally {
-    await registry.closeUpstreams()
+    await registry.close()
     rmSync(dataDir, { recursive: true, force: true })
     rmSync(externalRoot, { recursive: true, force: true })
   }

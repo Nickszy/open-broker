@@ -39,7 +39,9 @@ const FORBIDDEN = [
   /(^|\/)ledger\.json(\.bak)?$/,
   /(^|\/)sources\.json$/,
   /(^|\/)service\.token$/,
-  /(^|\/)plugins\//,
+  // A user's local plugin directory. `plugins/index.json` is the repo's own
+  // community index, which does ship inside the archive.
+  /(^|\/)plugins\/(?!index\.json$)/,
 ]
 
 // -z keeps names verbatim (no quoting of non-ASCII paths).

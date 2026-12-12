@@ -46,10 +46,12 @@ export function normalizeConfig(raw) {
     if (!row || typeof row !== 'object') continue
     const source = String(row.source || '').trim()
     if (!source) continue
+    const resolved = normalizeResolved(row.resolved)
     plugins.push({
       source,
       enabled: row.enabled !== false,
       ...(row.id ? { id: String(row.id) } : {}),
+      ...(resolved ? { resolved } : {}),
     })
   }
   const accounts = []
@@ -76,6 +78,47 @@ export function normalizeConfig(raw) {
   }
   const baseCurrency = /^[A-Z]{3}$/.test(String(input.baseCurrency || '')) ? String(input.baseCurrency) : 'CNY'
   return { version: 1, baseCurrency, fx, plugins, accounts }
+}
+
+const RESOLVED_TYPES = new Set(['npm', 'git', 'path', 'builtin'])
+const shortText = (value, max = 300) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null)
+
+/**
+ * `resolved` records what a plugin's source currently points at:
+ *   npm  → { type, package, version, tag?, pinned }
+ *   git  → { type, url, commit, ref?, pinned }
+ *   path → { type, dir, pinned: true }
+ * Only the fields listed survive; a hand-edited config cannot smuggle more in.
+ */
+export function normalizeResolved(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const type = shortText(raw.type, 20)
+  if (!RESOLVED_TYPES.has(type)) return null
+  const out = { type, pinned: raw.pinned === true }
+  if (type === 'npm') {
+    const pkg = shortText(raw.package, 200)
+    if (!pkg) return null
+    out.package = pkg
+    if (shortText(raw.version, 60)) out.version = shortText(raw.version, 60)
+    if (shortText(raw.tag, 60)) out.tag = shortText(raw.tag, 60)
+  } else if (type === 'git') {
+    const url = shortText(raw.url, 500)
+    if (!url) return null
+    out.url = url
+    if (shortText(raw.commit, 60)) out.commit = shortText(raw.commit, 60)
+    if (shortText(raw.ref, 200)) out.ref = shortText(raw.ref, 200)
+  } else if (type === 'path') {
+    const dir = shortText(raw.dir, 500)
+    if (!dir) return null
+    out.dir = dir
+  } else if (type === 'builtin') {
+    const id = shortText(raw.id, 60)
+    if (!id) return null
+    out.id = id
+  }
+  if (shortText(raw.dir, 500) && type !== 'path') out.dir = shortText(raw.dir, 500)
+  if (shortText(raw.at, 40)) out.at = shortText(raw.at, 40)
+  return out
 }
 
 /** Atomic write. Returns the path written. */

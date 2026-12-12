@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12",
+  "entries": [
+    {
+      "id": "ths",
+      "name": "同花顺投资账本",
+      "kind": "native",
+      "spec": "builtin:ths",
+      "description": "同花顺官方投资账本。浏览器登录一次即可读取 A 股与基金账本；也支持官方 MCP 令牌通道。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["同花顺"],
+      "builtin": true
+    },
+    {
+      "id": "futu",
+      "name": "富途",
+      "kind": "native",
+      "spec": "builtin:futu",
+      "description": "富途官方 OpenD 只读连接（本机运行并登录 OpenD），或富途官方 MCP 令牌通道。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["富途"],
+      "builtin": true
+    },
+    {
+      "id": "longbridge",
+      "name": "长桥",
+      "kind": "native",
+      "spec": "builtin:longbridge",
+      "description": "长桥官方 Longport SDK（App Key / Secret / Access Token），或官方 MCP 单账户通道。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["长桥"],
+      "builtin": true
+    },
+    {
+      "id": "qieman",
+      "name": "且慢",
+      "kind": "native",
+      "spec": "builtin:qieman",
+      "description": "盈米 / 且慢官方 MCP，用长期 API Key 读取基金持仓与收益，无需浏览器授权。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["且慢"],
+      "builtin": true
+    },
+    {
+      "id": "tiger",
+      "name": "老虎证券",
+      "kind": "native",
+      "spec": "builtin:tiger",
+      "description": "老虎官方远程 MCP，浏览器设备码授权后自动续期。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["老虎证券"],
+      "builtin": true
+    },
+    {
+      "id": "fosun",
+      "name": "复星证券",
+      "kind": "native",
+      "spec": "builtin:fosun",
+      "description": "复星财富 / 星财富官方 OpenAPI，API Key + 签名密钥对。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["复星证券"],
+      "builtin": true
+    },
+    {
+      "id": "ib",
+      "name": "Interactive Brokers",
+      "kind": "native",
+      "spec": "builtin:ib",
+      "description": "IB 官方 Client Portal Gateway 会话，或 Flex Web Service 报表通道。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["Interactive Brokers"],
+      "builtin": true
+    },
+    {
+      "id": "schwab",
+      "name": "嘉信理财",
+      "kind": "native",
+      "spec": "builtin:schwab",
+      "description": "嘉信官方 Trader API（只读），OAuth 2.0 授权，refresh token 7 天需重新授权。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker",
+      "brokers": ["嘉信理财"],
+      "builtin": true
+    },
+    {
+      "id": "example-native",
+      "name": "示例原生插件",
+      "kind": "native",
+      "spec": "./examples/plugins/example-native",
+      "description": "仓库自带的原生插件样板：plugin.json 加一个导出连接器定义的模块，返回固定的假持仓。照着它写自己的券商。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker/tree/main/examples/plugins/example-native",
+      "brokers": [],
+      "builtin": false
+    },
+    {
+      "id": "example-mcp",
+      "name": "示例 MCP 透传插件",
+      "kind": "mcp",
+      "spec": "./examples/plugins/example-mcp",
+      "description": "仓库自带的 MCP 透传样板：只写 plugin.json 声明上游 MCP 的 command，它的工具会以 插件id__工具名 并入统一工具表。",
+      "author": "open-broker",
+      "homepage": "https://github.com/Nickszy/open-broker/tree/main/examples/plugins/example-mcp",
+      "brokers": [],
+      "builtin": false
+    }
+  ]
+}

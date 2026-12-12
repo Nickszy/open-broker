@@ -4,7 +4,7 @@
 // Each case boots the real server on an ephemeral port against temp dirs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHubServer, toolLabel } from './hub.mjs'
 import { PluginRegistry } from './plugin-registry.mjs'
@@ -12,7 +12,7 @@ import { BrokerGateway } from './gateway-tools.mjs'
 import { saveConfig, loadConfig } from './plugin-config.mjs'
 import { makeTempRoot, writeNativePlugin, writeMcpPlugin } from './fixtures/plugin-fixtures.mjs'
 
-async function withServer({ plugins = {}, accounts = [], demo = false } = {}, fn) {
+async function withServer({ plugins = {}, accounts = [], demo = false, env = {} } = {}, fn) {
   const dataDir = makeTempRoot('open-broker-hub-data-')
   const pluginsDir = makeTempRoot('open-broker-hub-plug-')
   for (const [kind, options] of Object.entries(plugins)) {
@@ -26,16 +26,16 @@ async function withServer({ plugins = {}, accounts = [], demo = false } = {}, fn
   const registry = await new PluginRegistry({ dataDir, pluginsDir, env: { ...process.env, OPENBROKER_PLUGINS_DIR: pluginsDir }, config }).load()
   const gateway = new BrokerGateway({ registry, config, dataDir, env: process.env })
   gateway.version = 'test'
-  const data = { gateway, registry, dataDir, demo }
+  const data = { gateway, registry, dataDir, demo, env: { ...process.env, ...env } }
   const server = createHubServer({ data, demo })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
   const base = `http://127.0.0.1:${port}`
   try {
-    return await fn({ base, dataDir, registry, gateway })
+    return await fn({ base, dataDir, pluginsDir, registry, gateway })
   } finally {
     await new Promise((resolve) => server.close(resolve))
-    await registry.closeUpstreams()
+    await registry.close()
     rmSync(dataDir, { recursive: true, force: true })
     rmSync(pluginsDir, { recursive: true, force: true })
   }
@@ -144,6 +144,120 @@ test('POST add 接受本地路径；未知来源返回 404', async () => {
   rmSync(externalRoot, { recursive: true, force: true })
 })
 
+test('GET /api/discover：内置条目不可安装，示例条目可安装，索引来源可辨', async () => {
+  await withServer({}, async ({ base }) => {
+    const body = await (await fetch(`${base}/api/discover`)).json()
+    assert.equal(body.schemaVersion, 1)
+    assert.equal(body.source, 'bundled')
+    assert.ok(body.entries.length >= 10)
+    const ths = body.entries.find((entry) => entry.id === 'ths')
+    assert.equal(ths.builtin, true)
+    assert.equal(ths.installable, false)
+    const example = body.entries.find((entry) => entry.id === 'example-native')
+    assert.equal(example.builtin, false)
+    assert.equal(example.installable, true)
+    assert.ok(Array.isArray(body.installed))
+    assert.ok(body.installed.includes('futu'), '已装的插件应在 installed 里')
+  })
+})
+
+test('GET /api/discover：索引来自 OPENBROKER_PLUGIN_INDEX 指定的文件', async () => {
+  const dir = makeTempRoot('open-broker-index-')
+  const file = join(dir, 'index.json')
+  writeFileSync(file, JSON.stringify({
+    schemaVersion: 1,
+    entries: [{ id: 'custom-bank', name: 'Custom', kind: 'native', spec: 'custom-bank@1.0.0', description: 'x', author: 'me', homepage: '', brokers: [] }],
+  }))
+  try {
+    await withServer({ env: { OPENBROKER_PLUGIN_INDEX: file } }, async ({ base }) => {
+      const body = await (await fetch(`${base}/api/discover`)).json()
+      assert.equal(body.source, 'file')
+      assert.deepEqual(body.entries.map((entry) => entry.id), ['custom-bank'])
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('POST install：从索引的 spec 安装示例插件，随后出现在插件列表与连接器里', async () => {
+  await withServer({}, async ({ base }) => {
+    const exampleDir = join(process.cwd(), 'examples', 'plugins', 'example-native')
+    const response = await fetch(`${base}/api/plugins`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'install', source: exampleDir }),
+    })
+    assert.equal(response.status, 200, await response.clone().text())
+    const body = await response.json()
+    assert.equal(body.plugin.id, 'example-native')
+    assert.equal(body.plugin.resolved.type, 'path')
+    assert.equal(body.plugin.pin.text, '就地加载')
+    const listed = await (await fetch(`${base}/api/plugins`)).json()
+    assert.ok(listed.plugins.some((plugin) => plugin.id === 'example-native'))
+    const tools = await (await fetch(`${base}/api/tools`)).json()
+    assert.ok(tools.tools.some((tool) => tool.name === 'fetch_snapshot'))
+  })
+})
+
+test('POST install：非法 spec 返回 400 并给出语法说明，不落地任何插件', async () => {
+  await withServer({}, async ({ base }) => {
+    const response = await fetch(`${base}/api/plugins`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'install', source: 'github:not-a-repo' }),
+    })
+    assert.equal(response.status, 400)
+    const body = await response.json()
+    assert.match(body.error.message, /owner\/repo/)
+    const listed = await (await fetch(`${base}/api/plugins`)).json()
+    assert.equal(listed.plugins.length, 8, '失败不应新增插件')
+  })
+})
+
+test('POST update：本地路径条目没有可更新的 tag，拒绝并说明原因', async () => {
+  const externalRoot = makeTempRoot('open-broker-hub-upd-')
+  const dir = writeNativePlugin(externalRoot, { id: 'local-bank' })
+  try {
+    await withServer({}, async ({ base }) => {
+      await fetch(`${base}/api/plugins`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'add', source: dir }),
+      })
+      const response = await fetch(`${base}/api/plugins`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'update', id: 'local-bank' }),
+      })
+      assert.equal(response.status, 400)
+      assert.match((await response.json()).error.message, /就地加载/)
+      const builtin = await fetch(`${base}/api/plugins`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'update', id: 'futu' }),
+      })
+      assert.equal(builtin.status, 400)
+    })
+  } finally {
+    rmSync(externalRoot, { recursive: true, force: true })
+  }
+})
+
+test('GET /api/plugins 带 revision 与 watching，热重载后 revision 前进', async () => {
+  await withServer({ plugins: { native: [{ id: 'demo-bank' }] } }, async ({ base, registry, pluginsDir }) => {
+    const before = await (await fetch(`${base}/api/plugins`)).json()
+    assert.equal(typeof before.revision, 'number')
+    assert.equal(before.watching, true, '默认应监听插件目录')
+    assert.ok(before.installDir.includes('plugins'))
+
+    writeFileSync(join(pluginsDir, 'demo-bank', 'index.mjs'), 'export default { id: "demo-bank", transports: { native: { async fetchSnapshot() { return { complete: true, queriedAt: "x", warnings: [], holdings: [] } } } } }\n')
+    // 直接驱动注册表的文件变更处理，避免测试依赖操作系统的监听时序
+    await registry.applyFileChanges([join(pluginsDir, 'demo-bank', 'index.mjs')])
+    const after = await (await fetch(`${base}/api/plugins`)).json()
+    assert.ok(after.revision > before.revision, `revision 应前进：${before.revision} → ${after.revision}`)
+  })
+})
+
 test('POST /api/plugins 未知 action 返回 400，GET 之外的方法被拒绝', async () => {
   await withServer({}, async ({ base }) => {
     const bad = await fetch(`${base}/api/plugins`, {
@@ -218,6 +332,7 @@ test('静态页：/ 返回 index.html，越界路径被拒绝，未知 /api 返�
 test('demo 模式：写入被拒绝，读取返回完整演示数据', async () => {
   const { createDemoData } = await import('./fixtures/demo-data.mjs')
   const data = createDemoData()
+  data.indexCache = { url: null, at: 0, value: null }
   const server = createHubServer({ data, demo: true })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(server.address()).port}`
@@ -242,6 +357,18 @@ test('demo 模式：写入被拒绝，读取返回完整演示数据', async () 
     const requests = await (await fetch(`${base}/api/requests`)).json()
     assert.ok(requests.total >= 5)
     assert.ok(requests.entries.some((row) => row.ok === false), '演示数据里应有一条失败记录')
+
+    // 发现页在演示模式下只能用仓库内置索引
+    const discover = await (await fetch(`${base}/api/discover`)).json()
+    assert.equal(discover.source, 'bundled')
+    assert.ok(discover.entries.length >= 10)
+
+    const install = await fetch(`${base}/api/plugins`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'install', source: 'example-native' }),
+    })
+    assert.equal(install.status, 403, '演示模式下不允许安装')
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
