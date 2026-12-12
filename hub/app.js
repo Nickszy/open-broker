@@ -8,6 +8,8 @@ export const state = {
   route: 'overview',
   overview: null,
   plugins: null,
+  pluginRevision: -1,
+  discover: null,
   positions: null,
   requests: null,
   demo: false,
@@ -22,6 +24,7 @@ const ROUTES = {
   overview: { title: '总览', sub: '所有券商，一个账本。' },
   positions: { title: '持仓', sub: '跨账户合并，同一只证券只有一行。' },
   connectors: { title: '连接器', sub: '内置券商与插件：启停、健康、增删。' },
+  discover: { title: '发现', sub: '社区插件索引：看清楚了再装。' },
   requests: { title: '请求记录', sub: 'Agent 每次调用都留一行，参数已打码。' },
 };
 
@@ -158,20 +161,33 @@ export function navigate(route) {
   location.hash = `#/${route}`;
 }
 
-function setActiveNav(route) {
+/**
+ * Paint the nav + header for a route. Idempotent, synchronous, and safe to call
+ * before anything has loaded: the sidebar highlight must be right on the first
+ * frame when the page is opened at #/requests, not after a round-trip.
+ */
+export function setActiveNav(route = currentRoute()) {
   for (const link of document.querySelectorAll('.nav-item')) {
     const active = link.dataset.view === route;
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   const meta = ROUTES[route] || ROUTES.overview;
-  document.getElementById('view-title').textContent = meta.title;
-  document.getElementById('view-sub').textContent = meta.sub;
+  const title = document.getElementById('view-title');
+  const sub = document.getElementById('view-sub');
+  if (title) title.textContent = meta.title;
+  if (sub) sub.textContent = meta.sub;
   document.title = `Open Broker — ${meta.title}`;
+  return route;
 }
+
+// Every render takes a ticket. A slow view that resolves after the user has
+// moved on must not paint the old route's header over the new one.
+let renderTicket = 0;
 
 export async function renderRoute() {
   const route = currentRoute();
+  const ticket = ++renderTicket;
   state.route = route;
   setActiveNav(route);
   const root = document.getElementById('view-root');
@@ -185,15 +201,38 @@ export async function renderRoute() {
   try {
     await render(root);
   } catch (error) {
-    root.innerHTML = emptyState({
-      title: '这一页没能加载',
-      body: escapeHtml(String(error?.message || error)),
-      actions: '<button class="btn btn-primary" type="button" onclick="location.reload()">重新加载</button>',
-    });
-    toast(String(error?.message || error), { kind: 'error' });
+    if (ticket === renderTicket) {
+      root.innerHTML = emptyState({
+        title: '这一页没能加载',
+        body: escapeHtml(String(error?.message || error)),
+        actions: '<button class="btn btn-primary" type="button" onclick="location.reload()">重新加载</button>',
+      });
+      toast(String(error?.message || error), { kind: 'error' });
+    }
   } finally {
-    root.setAttribute('aria-busy', 'false');
+    if (ticket === renderTicket) {
+      // The hash can move again while a view is still awaiting data; reassert
+      // the highlight from the URL, which is the only source of truth.
+      setActiveNav(currentRoute());
+      root.setAttribute('aria-busy', 'false');
+    }
   }
+}
+
+/**
+ * Follow the URL even when no `hashchange` fires: `history.replaceState`/
+ * `pushState` calls, and a page restored from the back/forward cache, change
+ * `location.hash` silently. Without this the sidebar keeps the old highlight
+ * (open #/requests after a #/connectors page restore and it stays on 连接器).
+ */
+export function syncRoute() {
+  const route = currentRoute();
+  if (route === state.route) {
+    setActiveNav(route);
+    return false;
+  }
+  void renderRoute();
+  return true;
 }
 
 /* ── shared markup ── */
@@ -226,7 +265,14 @@ export function statusDot(status) {
 /* ── boot ── */
 
 export async function boot() {
+  // Paint the sidebar from the URL before anything is fetched: opening
+  // #/requests directly must highlight 请求记录 on the first frame.
+  setActiveNav(currentRoute());
   window.addEventListener('hashchange', () => { void renderRoute(); });
+  // back/forward cache restores and programmatic history calls change the hash
+  // without a hashchange event; catch both.
+  window.addEventListener('pageshow', () => { syncRoute(); });
+  window.addEventListener('popstate', () => { syncRoute(); });
   document.getElementById('refresh-all')?.addEventListener('click', async (event) => {
     const btn = event.currentTarget;
     const ico = btn.querySelector('.ico');
@@ -264,4 +310,7 @@ export async function boot() {
 
   if (!location.hash) location.hash = '#/overview';
   await renderRoute();
+  // A hash set by the line above fires hashchange asynchronously; make sure the
+  // highlight matches whatever the URL ended up being, once, right now.
+  setActiveNav(currentRoute());
 }

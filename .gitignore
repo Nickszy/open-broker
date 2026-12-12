@@ -19,8 +19,11 @@ trading-audit.jsonl
 service.token
 *.corrupt-*
 
-# local plugin directories are user content, not repo content
-plugins/
+# Local plugin directories are user content, not repo content. Root-anchored
+# on purpose: examples/plugins/ is repo content and does ship. `/plugins/*` (not
+# `/plugins/`) so the negation below can re-include the index this repo maintains.
+/plugins/*
+!/plugins/index.json
 
 # logs and editor noise
 *.log
@@ -29,3 +32,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# local screenshot scratch (never shipped)
+shots/

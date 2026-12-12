@@ -29,7 +29,7 @@ async function withGateway({ plugins = {}, accounts = [], fx = {} } = {}, fn) {
   try {
     return await fn({ gateway, registry, dataDir })
   } finally {
-    await registry.closeUpstreams()
+    await registry.close()
     rmSync(dataDir, { recursive: true, force: true })
     rmSync(pluginsDir, { recursive: true, force: true })
   }
@@ -216,5 +216,39 @@ test('每一家内置连接器仍能通过网关解析到 transport 与函数', 
       assert.ok(connector, `缺少连接器 ${id}`)
       assert.ok(connector.transports[connector.defaultTransport], `${id} 的默认 transport 未声明`)
     }
+  })
+})
+
+test('list_plugins 带 pin：内置是 builtin、目录插件是就地加载', async () => {
+  await withGateway({ plugins: { native: [{ id: 'demo-bank' }] } }, async ({ gateway }) => {
+    const { plugins } = await gateway.dispatch('list_plugins', {})
+    const futu = plugins.find((plugin) => plugin.id === 'futu')
+    assert.equal(futu.pin.type, 'builtin')
+    assert.equal(futu.pin.updateable, false)
+    const demo = plugins.find((plugin) => plugin.id === 'demo-bank')
+    assert.equal(demo.pin.text, '就地加载')
+    assert.equal(demo.pin.updateable, false)
+  })
+})
+
+test('tools/list 反映当前注册表：热重载后新插件的连接器与工具立刻出现', async () => {
+  await withGateway({}, async ({ gateway, registry, dataDir }) => {
+    const before = (await gateway.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.map((tool) => tool.name)
+    assert.equal(before.includes('fetch_snapshot'), true)
+
+    // 模拟插件目录里出现一个新原生插件（与 watcher 走同一个入口）
+    const pluginsDir = registry.pluginsDir
+    writeNativePlugin(pluginsDir, { id: 'late-bank', name: 'Late Bank' })
+    await registry.applyFileChanges([join(pluginsDir, 'late-bank', 'plugin.json')])
+
+    const after = (await gateway.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).result.tools
+    const ids = after.find((tool) => tool.name === 'list_accounts').inputSchema.properties.connector.enum
+    assert.ok(ids.includes('late-bank'), 'tools/list 必须按当前注册表生成：' + ids.join(','))
+    const call = await gateway.handleMessage({
+      jsonrpc: '2.0', id: 3, method: 'tools/call',
+      params: { name: 'list_accounts', arguments: { connector: 'late-bank' } },
+    })
+    assert.equal(call.result.isError, false, JSON.stringify(call.result))
+    assert.equal(call.result.structuredContent.accounts[0].id, 'fixture-account')
   })
 })

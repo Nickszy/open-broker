@@ -220,6 +220,30 @@ registerView('positions', async (root) => {
 
 /* ── connectors ── */
 
+/**
+ * The pin line on a card: "钉在 1.2.3" / "钉在 commit 6f2c1ab" / "跟随 main → …".
+ * A pinned entry has no Update button (and says why); a tracking one does.
+ */
+function pinLine(plugin) {
+  const pin = plugin.pin;
+  if (!pin || !pin.text) return '';
+  const updateable = pin.updateable === true;
+  const hint = updateable
+    ? '显式更新时才重新解析这个 tag/分支'
+    : pin.pinned
+      ? '固定版本，不随上游变动；要换版本请用新的来源重新添加'
+      : '就地加载，改文件即生效（热重载）';
+  return `<div class="pin-row" title="${escapeHtml(hint)}">
+    <span class="pin-badge" data-pinned="${pin.pinned ? 'true' : 'false'}">
+      <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4 1.5h4M6 1.5v3.2M3.2 10.5h5.6L7.4 7.2V4.7h-3v2.5z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+      <span>${escapeHtml(pin.text)}</span>
+    </span>
+    ${updateable
+      ? `<button class="btn btn-sm btn-ghost" type="button" data-update="${escapeHtml(plugin.id)}">更新</button>`
+      : `<span class="pin-note">${pin.pinned ? '不可更新' : '跟随目录'}</span>`}
+  </div>`;
+}
+
 function pluginCard(plugin) {
   const type = typeLabel(plugin);
   const health = plugin.health?.status || 'unknown';
@@ -240,6 +264,7 @@ function pluginCard(plugin) {
     </div>
     <p class="plugin-desc">${escapeHtml(plugin.description || '没有说明。')}</p>
     ${plugin.health?.lastError ? `<div class="card-err">${escapeHtml(plugin.health.lastError)}<br><span class="mono" style="font-size:10px;opacity:.7">${escapeHtml(clock(plugin.health.lastErrorAt))}</span></div>` : ''}
+    ${pinLine(plugin)}
     <div class="plugin-foot">
       <span class="plugin-src" title="${escapeHtml(plugin.source)}">${escapeHtml(plugin.source)}</span>
       ${plugin.origin === 'built-in' ? '<span class="mono" style="font-size:10.5px;color:var(--text-faint)">内置</span>'
@@ -248,22 +273,57 @@ function pluginCard(plugin) {
   </article>`;
 }
 
+// The connectors page polls /api/plugins while it is on screen, so a plugin
+// file edit (hot reload) shows up without touching the browser. One shared
+// timer: it starts on entry and stops the moment the route changes.
+let connectorsPoll = null;
+
+function stopConnectorsPoll() {
+  if (connectorsPoll) {
+    clearInterval(connectorsPoll);
+    connectorsPoll = null;
+  }
+}
+
+function startConnectorsPoll(root) {
+  stopConnectorsPoll();
+  connectorsPoll = setInterval(async () => {
+    if (state.route !== 'connectors') { stopConnectorsPoll(); return; }
+    try {
+      const data = await api('/api/plugins');
+      // Repaint only when the registry actually changed. A world without
+      // changes costs one JSON GET every few seconds and nothing else.
+      if (data.revision === state.pluginRevision) return;
+      state.plugins = data;
+      state.pluginRevision = data.revision;
+      renderConnectors(root, data);
+      toast('插件有变化，已自动刷新', { kind: 'info', timeout: 2000 });
+    } catch {
+      stopConnectorsPoll();
+    }
+  }, 3000);
+}
+
 registerView('connectors', async (root) => {
   const data = state.plugins || await api('/api/plugins');
   state.plugins = data;
+  state.pluginRevision = data.revision;
   renderConnectors(root, data);
+  startConnectorsPoll(root);
 });
 
 function renderConnectors(root, data) {
   const plugins = data.plugins || [];
   const failing = plugins.filter((plugin) => plugin.health?.status === 'error' && plugin.enabled !== false).length;
+  const installed = plugins.filter((plugin) => plugin.enabled).length;
 
   root.innerHTML = `<div class="view">
     <section>
       <div class="section-head">
         <h2>插件</h2>
-        <span class="hint">${plugins.length} 个 · ${plugins.filter((p) => p.enabled).length} 个启用${failing ? ` · ${failing} 个异常` : ''}</span>
+        <span class="hint">${plugins.length} 个 · ${installed} 个启用${failing ? ` · ${failing} 个异常` : ''}${data.watching ? ' · 目录监听中' : ''}</span>
       </div>
+      ${(data.warnings || []).length ? `<div class="warn-strip">${data.warnings.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}</div>` : ''}
       <div class="plugin-grid">${plugins.map(pluginCard).join('')}</div>
     </section>
 
@@ -271,19 +331,23 @@ function renderConnectors(root, data) {
       <h3 id="add-head">添加插件</h3>
       <form class="add-row" id="add-form" novalidate>
         <div class="field">
-          <label for="add-source">npm 包名或本地路径</label>
+          <label for="add-source">安装来源（npm 包、github:owner/repo、git 地址或本地路径）</label>
           <input class="input" id="add-source" name="source" type="text" autocomplete="off" spellcheck="false"
-            placeholder="open-broker-broker-foo 或 ./plugins/my-broker" required />
+            placeholder="acme-bank@1.2.3 · acme-bank@next · github:acme/bank#main · ./examples/plugins/example-native" required />
         </div>
         <div class="field" style="flex:0 0 auto;justify-content:flex-end">
-          <button class="btn btn-primary" type="submit">添加并加载</button>
+          <button class="btn btn-primary" type="submit">安装</button>
         </div>
       </form>
       <p class="add-hint">
-        原生插件目录里放 <code>plugin.json</code>（<code>type: "native"</code>）与导出连接器定义的 entry；
-        MCP 透传插件在 <code>plugin.json</code> 里写 <code>type: "mcp"</code> 加 <code>command</code>/<code>url</code>，
-        它的工具会以 <code>插件id__工具名</code> 出现在 Agent 的工具表里。
-        插件从 <code>${escapeHtml(data.pluginsDir || './plugins')}</code> 自动发现。凭据只从环境变量读，不要写进插件。
+        <code>包名</code> 与 <code>包名@1.2.3</code> 会钉在安装时的版本；<code>包名@next</code>、<code>github:owner/repo#branch</code>
+        跟着 tag/分支走，只有你点「更新」时才重新解析。<code>github:</code> 等价于 https 地址，走同一条 git 路径。
+        本地路径就地加载，不复制。npm 安装不执行 install 脚本、不装 devDependencies，装进
+        <code>${escapeHtml(data.installDir || '数据目录/plugins')}</code>。
+        原生插件写 <code>plugin.json</code>（<code>type: "native"</code>）加导出连接器定义的 entry；
+        MCP 透传插件写 <code>type: "mcp"</code> 加 <code>command</code>/<code>url</code>，工具以
+        <code>插件id__工具名</code> 出现在 Agent 的工具表里。凭据只从环境变量读，不要写进插件。
+        目录里改文件约一秒内热重载，只影响被改的那个插件。
       </p>
     </section>
   </div>`;
@@ -292,21 +356,22 @@ function renderConnectors(root, data) {
     event.preventDefault();
     const input = root.querySelector('#add-source');
     const source = String(input.value || '').trim();
-    if (!source) { toast('请填写 npm 包名或本地路径', { kind: 'error' }); input.focus(); return; }
+    if (!source) { toast('请填写安装来源', { kind: 'error' }); input.focus(); return; }
     const button = event.currentTarget.querySelector('button[type="submit"]');
     button.disabled = true;
-    button.textContent = '加载中…';
+    button.textContent = '安装中…';
     try {
       const result = await api('/api/plugins', { method: 'POST', body: { action: 'add', source } });
       state.plugins = { ...data, plugins: result.plugins };
       state.overview = null;
       state.positions = null;
       renderConnectors(root, state.plugins);
-      toast(`已添加 ${result.plugin.name}`, { kind: 'success' });
+      const pin = result.plugin?.pin?.text ? `（${result.plugin.pin.text}）` : '';
+      toast(`已安装 ${result.plugin.name}${pin}`, { kind: 'success', timeout: 6000 });
     } catch (error) {
-      toast(String(error?.message || error), { kind: 'error', timeout: 7000 });
+      toast(String(error?.message || error), { kind: 'error', timeout: 9000 });
       button.disabled = false;
-      button.textContent = '添加并加载';
+      button.textContent = '安装';
     }
   });
 
@@ -329,10 +394,31 @@ function renderConnectors(root, data) {
     });
   }
 
+  for (const button of root.querySelectorAll('[data-update]')) {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.update;
+      button.disabled = true;
+      button.textContent = '解析中…';
+      try {
+        const result = await api('/api/plugins', { method: 'POST', body: { action: 'update', id } });
+        state.plugins = { ...data, plugins: result.plugins };
+        state.overview = null;
+        state.positions = null;
+        renderConnectors(root, state.plugins);
+        const pin = result.plugin?.pin?.text || '';
+        toast(result.changed ? `${result.plugin?.name || id} 已更新（${pin}）` : `${id} 已是最新（${pin}）`, { kind: 'success', timeout: 5000 });
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = '更新';
+        toast(String(error?.message || error), { kind: 'error', timeout: 9000 });
+      }
+    });
+  }
+
   for (const button of root.querySelectorAll('[data-remove]')) {
     button.addEventListener('click', async () => {
       const id = button.dataset.remove;
-      if (!confirm(`从配置里移除插件 ${id}？目录不会被删除。`)) return;
+      if (!confirm(`从配置里移除插件 ${id}？安装副本会一并删除，指向你自己目录的插件只取消注册。`)) return;
       button.disabled = true;
       try {
         const result = await api('/api/plugins', { method: 'POST', body: { action: 'remove', id } });
@@ -344,6 +430,119 @@ function renderConnectors(root, data) {
       } catch (error) {
         button.disabled = false;
         toast(String(error?.message || error), { kind: 'error' });
+      }
+    });
+  }
+}
+
+/* ── discover ── */
+
+/**
+ * One index card. Every string here comes from a JSON file maintained by pull
+ * request, so nothing is interpolated as markup: values go through escapeHtml,
+ * and the badge/kind is chosen from a fixed set here, never from the data.
+ */
+function discoverCard(entry, { installed }) {
+  const kindBadge = entry.kind === 'mcp'
+    ? '<span class="badge" data-kind="mcp">MCP 透传</span>'
+    : '<span class="badge" data-kind="native">原生插件</span>';
+  const builtinBadge = entry.builtin ? '<span class="badge" data-kind="builtin">内置</span>' : '';
+  const isInstalled = installed.has(entry.id);
+  const brokers = entry.brokers.length
+    ? `<span class="disc-brokers">${entry.brokers.map((broker) => `<span class="acct-badge">${escapeHtml(broker)}</span>`).join('')}</span>`
+    : '';
+  let action;
+  if (entry.builtin) {
+    action = '<span class="disc-note">随仓库发布</span>';
+  } else if (isInstalled) {
+    action = '<span class="disc-note">已安装</span>';
+  } else if (entry.installable) {
+    action = `<button class="btn btn-sm btn-primary" type="button" data-install="${escapeHtml(entry.spec)}" data-install-name="${escapeHtml(entry.name)}">安装</button>`;
+  } else {
+    action = '<span class="disc-note" title="索引里的 spec 无法解析，可能写错了">来源无效</span>';
+  }
+  return `<article class="disc-card" data-id="${escapeHtml(entry.id)}" data-builtin="${entry.builtin}">
+    <div class="disc-head">
+      <h3 class="plugin-name">${escapeHtml(entry.name)}</h3>
+      <div class="plugin-badges">${builtinBadge}${kindBadge}</div>
+    </div>
+    <p class="plugin-desc">${escapeHtml(entry.description || '没有说明。')}</p>
+    <div class="disc-meta">
+      ${entry.author ? `<span class="disc-author">作者 ${escapeHtml(entry.author)}</span>` : ''}
+      ${brokers}
+    </div>
+    <div class="plugin-foot">
+      <code class="disc-spec" title="${escapeHtml(entry.spec)}">${escapeHtml(entry.spec)}</code>
+      ${action}
+    </div>
+  </article>`;
+}
+
+registerView('discover', async (root) => {
+  root.innerHTML = skeleton('overview');
+  const data = await api('/api/discover');
+  state.discover = data;
+  renderDiscover(root, data);
+});
+
+function renderDiscover(root, data) {
+  const entries = data.entries || [];
+  const installed = new Set(data.installed || []);
+  const builtins = entries.filter((entry) => entry.builtin);
+  const community = entries.filter((entry) => !entry.builtin);
+  const sourceLabel = data.source === 'remote'
+    ? `远程索引${data.cached ? '（缓存）' : ''}`
+    : data.source === 'file'
+      ? `本地索引 ${data.path || ''}`
+      : '仓库内置索引';
+
+  const section = (title, hint, list) => (list.length ? `<section>
+    <div class="section-head"><h2>${title}</h2><span class="hint">${escapeHtml(hint)}</span></div>
+    <div class="disc-grid">${list.map((entry) => discoverCard(entry, { installed })).join('')}</div>
+  </section>` : '');
+
+  root.innerHTML = `<div class="view">
+    <section class="disc-intro">
+      <p>
+        索引来自${escapeHtml(sourceLabel)}，每条是一个安装来源。索引只是数据：没有任何东西会被自动安装，
+        点「安装」走的是和手动填写来源完全相同的路径。
+      </p>
+      ${data.demo ? '<p class="disc-demo">演示模式：只读索引，安装会被拒绝。</p>' : ''}
+      ${(data.warnings || []).length ? `<div class="warn-strip">${data.warnings.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}</div>` : ''}
+    </section>
+    ${section('内置连接器', `${builtins.length} 个，随仓库发布，不可安装`, builtins)}
+    ${section('社区与示例', `${community.length} 个，点安装后才会落地`, community)}
+    ${entries.length === 0 ? emptyState({ title: '索引是空的', body: '检查 OPENBROKER_PLUGIN_INDEX，或看 docs/PLUGINS.md 里怎么往索引里加一条。', mark: 'plug' }) : ''}
+    <section class="add-panel">
+      <h3>提交自己的插件</h3>
+      <p class="add-hint">
+        往 <code>plugins/index.json</code> 的 <code>entries</code> 里加一条，开一个 PR。
+        字段：<code>id / name / kind / spec / description / author / homepage / brokers</code>，
+        <code>builtin</code> 只给仓库自带的连接器用。<code>spec</code> 必须符合安装语法
+        （<code>name</code>、<code>name@1.2.3</code>、<code>name@next</code>、<code>github:owner/repo#ref</code>、git 地址或本地路径），
+        否则卡片上不会出现安装按钮。详见 <code>docs/PLUGINS.md</code>。
+      </p>
+    </section>
+  </div>`;
+
+  for (const button of root.querySelectorAll('[data-install]')) {
+    button.addEventListener('click', async () => {
+      const spec = button.dataset.install;
+      const name = button.dataset.installName || spec;
+      button.disabled = true;
+      button.textContent = '安装中…';
+      try {
+        const result = await api('/api/plugins', { method: 'POST', body: { action: 'install', source: spec } });
+        state.plugins = null;
+        state.pluginRevision = -1;
+        state.overview = null;
+        state.positions = null;
+        toast(`已安装 ${result.plugin.name}`, { kind: 'success', timeout: 5000 });
+        renderDiscover(root, { ...data, installed: [...installed, result.plugin.id] });
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = '安装';
+        toast(`安装 ${name} 失败：${String(error?.message || error)}`, { kind: 'error', timeout: 9000 });
       }
     });
   }
